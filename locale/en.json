@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WeChat Parser",
+    "description": "Parse local WeChat 4.x chat history: refresh the database snapshot, list sessions, read messages per chat, and search messages across databases with JSON/CSV export. Read-only — never sends messages.",
+    "detail": "docs/DETAIL.md"
+  }
+}

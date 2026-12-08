@@ -1,0 +1,10 @@
+{
+  "pythonPath": "",
+  "wechatDbDir": "",
+  "dataDir": "",
+  "decryptedDir": "",
+  "keysFile": "",
+  "keyToolPath": "",
+  "defaultLimit": 50,
+  "snapshotTimeoutMs": 900000
+}

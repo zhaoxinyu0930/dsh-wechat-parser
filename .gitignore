@@ -1,0 +1,41 @@
+# 运行时数据与隐私产物（绝不应提交）
+.env
+.env.*
+*.key
+keys/
+all_keys.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+decrypted/
+data/
+exports/
+logs/
+*.log
+reports/
+verification/
+backup/
+backups/
+*.bak
+*.backup
+
+# Python / Node
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.pnpm-store/
+
+# 编辑器/系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 导出（用户自行生成的聊天记录/搜索结果）
+*.csv
+*.jsonl

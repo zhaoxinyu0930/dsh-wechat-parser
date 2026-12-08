@@ -1,0 +1,6 @@
+# 「微信解析」v2：微信 4.x 本地聊天记录通用解析（只读）。
+# 以 insert 形式注册唯一插件行；id/name 在团队内唯一，不与其它插件冲突。
+- insert:
+    - id: wechat-parser
+      name: dsh-wechat-parser
+      config: {}

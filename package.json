@@ -1,0 +1,43 @@
+{
+  "name": "dsh-wechat-parser",
+  "version": "2.0.0",
+  "description": "微信 4.x 本地聊天记录解析工具：刷新数据库快照、列出会话、按会话读取消息、跨库关键词搜索并导出 JSON/CSV。只读，不发送任何消息。",
+  "type": "module",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zhaoxinyu0930/dsh-wechat-parser.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zhaoxinyu0930/dsh-wechat-parser/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./locale/*": "./locale/*",
+    "./icon": "./icon.svg",
+    "./docs/*": "./docs/*",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "lib/",
+    "cordis.patch.yml",
+    "plugin.json",
+    "assets/",
+    "config/",
+    "locale/",
+    "docs/",
+    "icon.svg",
+    "README.md",
+    "tests/"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.0"
+  }
+}
