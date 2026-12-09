@@ -14,7 +14,7 @@
 
 - 参数：`force`（布尔，默认 false）。
 - 已存在 `keysFile` 且 `<decryptedDir>/session/session.db` 存在时，`force=false` 直接复用并返回 `reused=true`。
-- 返回：`db_dir`、`db_source`（配置文件/自动发现/环境变量/复用）、`keys_file`、`decrypted_dir`、`decrypted_dbs`、`db_count`、`failures`（无密钥而跳过的库）、`warnings`、`elapsed_ms`。
+- 返回：`db_dir`、`db_source`（`config.wechatDbDir`、`env.WECHAT_DB_DIR`、`wechat-config`、`drive-scan`、`default`；复用时为 `reuse`）、`keys_file`、`decrypted_dir`、`decrypted_dbs`、`db_count`、`failures`（无密钥而跳过的库）、`warnings`、`elapsed_ms`。
 - 失败码：`WECHAT_DB_NOT_FOUND`、`KEYS_MISSING`、`KEY_TOOL_*`、`TIMEOUT` 等，均附带可操作提示。
 
 ### `wechat_list_sessions`
@@ -87,6 +87,17 @@ temp/result.json
 ```
 
 旧版本可能把快照放在 `<dataDir>/data/decrypted`；读取路径会自动回退到该目录（默认 `decryptedDir` 不存在且旧目录存在时），无需 junction。
+
+### 数据目录定位（自动发现）
+
+`db_storage` 的定位顺序（命中即停，见 `lib/runtime.js` 的 `locateWechatDb()`）：
+
+1. **显式覆盖**：`config.wechatDbDir` → 环境变量 `WECHAT_DB_DIR`。命中即用，不再自动发现；若指向的目录不含 `.db` 文件则直接报错，不静默回退。
+2. **微信自身配置**：读取 `%APPDATA%\Tencent\xwechat\config\*.ini`（UTF-8 单行绝对路径，≤4KiB），把其中记录的「文件保存位置」归一成 `<root>\xwechat_files\<wxid>\db_storage`；同一根下有多个账号时取 `db_storage` 修改时间最新的一个。
+3. **盘符扫描**：对所有存在的盘符做有界广度优先扫描，最多 3 层、每盘 800 个目录、总计 2000ms，命中名为 `xwechat_files` / `WeChat Files` 的目录；跳过 `Windows`、`Program Files`、`ProgramData`、`$Recycle.Bin`、`node_modules` 等目录，超限即截断。
+4. **默认路径**：`文档\xwechat_files` / `文档\WeChat Files` 下的 `<wxid>/db_storage`、`<wxid>/Msg` 与根目录本身（保留原有探测作为回退）。
+
+`db_source` 对应第 1~4 步分别为 `config.wechatDbDir`（或 `env.WECHAT_DB_DIR`）、`wechat-config`、`drive-scan`、`default`。全部失败时抛 `WECHAT_DB_NOT_FOUND`，`details.tried` 按阶段列出尝试过的位置（含盘符扫描覆盖的目录数）。第 2 步通常为毫秒级；第 3 步只在前面失败时触发，默认上限 2 秒。
 
 ## 环境依赖
 

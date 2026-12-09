@@ -16,7 +16,7 @@ import { createAssets } from '../lib/assets.js';
 import { resolveConfig } from '../lib/config.js';
 import { createOps } from '../lib/ops.js';
 import { createPythonResolver } from '../lib/python.js';
-import { createRuntime } from '../lib/runtime.js';
+import { createRuntime, resolveDataRoot, scanForDataDirs, wechatConfigRoots } from '../lib/runtime.js';
 import { createTools } from '../lib/tools.js';
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -69,10 +69,10 @@ function listJson(dir) {
 
 // ---------------------------------------------------------------- 静态契约
 
-check('package.json：type=module、version=2.0.0、无 dependencies、exports/dsh.bundle.patch 正确', () => {
+check('package.json：type=module、version=2.1.0、无 dependencies、exports/dsh.bundle.patch 正确', () => {
   const pkg = readJson(path.join(root, 'package.json'));
   assert(pkg.type === 'module', 'type 必须是 module');
-  assert(pkg.version === '2.0.0', `version 必须是 2.0.0，实际 ${pkg.version}`);
+  assert(pkg.version === '2.1.0', `version 必须是 2.1.0，实际 ${pkg.version}`);
   assert(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, '不应有 dependencies');
   assert(pkg.exports && pkg.exports['./locale/*.json'], 'exports 缺少 ./locale/*.json');
   assert(pkg.exports['./icon'] === './icon.svg', 'exports 缺少 ./icon');
@@ -293,6 +293,125 @@ print('fixture-ok')
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wechat-selfcheck-'));
 let hasZstd = false;
+
+// ---------------------------------------------------------------- 数据目录自动发现（离线、有界）
+
+const discoveryRoot = path.join(tempRoot, 'discovery');
+
+function makeDbStorage(dbDir, kind = 'session') {
+  fs.mkdirSync(path.join(dbDir, kind), { recursive: true });
+  fs.writeFileSync(path.join(dbDir, kind, `${kind}.db`), '');
+}
+
+const discoveryParent = path.join(discoveryRoot, 'root-a');
+const discoveryDrive = path.join(discoveryRoot, 'drive-x');
+const discoveryDeep = path.join(discoveryDrive, 'Application缓存', 'Wechat', 'xwechat_files');
+const discoveryCfgDir = path.join(discoveryRoot, 'appdata', 'Tencent', 'xwechat', 'config');
+
+function prepareDiscoveryFixtures() {
+  makeDbStorage(path.join(discoveryParent, 'xwechat_files', 'wxid_aaa_1', 'db_storage'));
+  makeDbStorage(path.join(discoveryDeep, 'wxid_scan', 'db_storage'));
+  makeDbStorage(path.join(discoveryDrive, 'Windows', 'xwechat_files', 'skipped', 'db_storage'));
+  fs.mkdirSync(discoveryCfgDir, { recursive: true });
+  fs.writeFileSync(path.join(discoveryCfgDir, 'aaaa.ini'), discoveryParent, 'utf8');
+  fs.writeFileSync(path.join(discoveryCfgDir, 'empty.ini'), '', 'utf8');
+}
+
+prepareDiscoveryFixtures();
+
+check('自动发现：resolveDataRoot 接受 db_storage / <wxid> / xwechat_files / 父目录 4 种形态', () => {
+  const dbDir = path.join(discoveryParent, 'xwechat_files', 'wxid_aaa_1', 'db_storage');
+  const forms = [
+    dbDir,
+    path.join(discoveryParent, 'xwechat_files', 'wxid_aaa_1'),
+    path.join(discoveryParent, 'xwechat_files'),
+    discoveryParent,
+  ];
+  for (const form of forms) {
+    const found = resolveDataRoot(form);
+    assert(found && path.normalize(found.dir) === path.normalize(dbDir), `形态未归一：${form} -> ${found && found.dir}`);
+  }
+  return '4 种形态 -> db_storage';
+});
+
+check('自动发现：同一根下多账号取 db_storage 最新修改的那个', () => {
+  const multi = path.join(discoveryRoot, 'root-multi');
+  const oldDb = path.join(multi, 'xwechat_files', 'wxid_old', 'db_storage');
+  const newDb = path.join(multi, 'xwechat_files', 'wxid_new', 'db_storage');
+  makeDbStorage(oldDb);
+  makeDbStorage(newDb);
+  const now = Date.now() / 1000;
+  try {
+    fs.utimesSync(oldDb, now - 7200, now - 7200);
+    fs.utimesSync(newDb, now, now);
+  } catch (error) {
+    return `SKIP：无法设置目录时间（${error.message}）`;
+  }
+  const found = resolveDataRoot(multi);
+  assert(found && path.normalize(found.dir) === path.normalize(newDb), `应选最新账号：${found && found.dir}`);
+  return path.basename(path.dirname(found.dir));
+});
+
+check('自动发现：微信自身配置 ini（UTF-8 中文路径）可被读取', () => {
+  const roots = wechatConfigRoots({ configDirs: [discoveryCfgDir] });
+  assert(roots.length === 1, `应读到 1 条记录，实际 ${roots.length}`);
+  assert(path.normalize(roots[0].root) === path.normalize(discoveryParent), `路径不对：${roots[0].root}`);
+  return roots[0].from;
+});
+
+check('自动发现：有界扫描在 3 层内命中 xwechat_files，且跳过 Windows 目录', () => {
+  const result = scanForDataDirs({ drives: [discoveryDrive], maxDepth: 3, maxDirs: 800, budgetMs: 2000 });
+  assert(
+    result.hits.some((hit) => path.normalize(hit) === path.normalize(discoveryDeep)),
+    `应命中深层目录：${JSON.stringify(result.hits)}`,
+  );
+  assert(!result.hits.some((hit) => hit.toLowerCase().includes('windows')), '不应扫描 Windows 目录');
+  return `hits=${result.hits.length}, visited=${result.visited.length}`;
+});
+
+check('自动发现：优先级 显式配置 > 微信配置 > 盘符扫描；全部失败时 tried 列出各阶段', () => {
+  const { config } = resolveConfig({ dataDir: discoveryRoot });
+  const runtime = createRuntime({ config });
+
+  const viaConfig = runtime.locateWechatDb({ configDirs: [discoveryCfgDir], drives: [discoveryDrive] });
+  assert(viaConfig.source === 'wechat-config', `微信配置应优先于扫描，实际 ${viaConfig.source}`);
+  assert(path.basename(viaConfig.dir) === 'db_storage', `应定位到 db_storage：${viaConfig.dir}`);
+
+  const viaScan = runtime.locateWechatDb({ configDirs: [path.join(discoveryRoot, 'no-config')], drives: [discoveryDrive] });
+  assert(viaScan.source === 'drive-scan', `无配置记录时应回退到盘符扫描，实际 ${viaScan.source}`);
+
+  const emptyCfg = path.join(discoveryRoot, 'appdata-empty');
+  fs.mkdirSync(emptyCfg, { recursive: true });
+  let error = null;
+  try {
+    runtime.locateWechatDb({ configDirs: [emptyCfg], drives: [path.join(discoveryRoot, 'no-drive')] });
+  } catch (caught) {
+    error = caught;
+  }
+  assert(error && error.code === 'WECHAT_DB_NOT_FOUND', `应抛 WECHAT_DB_NOT_FOUND，实际 ${error && error.code}`);
+  const tried = (error.details && error.details.tried) || [];
+  assert(tried.some((item) => item.includes('[微信配置]')), 'tried 应含微信配置阶段');
+  assert(tried.some((item) => item.includes('[盘符扫描]')), 'tried 应含盘符扫描阶段');
+
+  const { config: explicitConfig } = resolveConfig({ dataDir: discoveryRoot, wechatDbDir: viaConfig.dir });
+  const explicitRuntime = createRuntime({ config: explicitConfig });
+  const explicit = explicitRuntime.locateWechatDb({ configDirs: [emptyCfg], drives: [] });
+  assert(explicit.source === 'config.wechatDbDir', `显式配置应优先，实际 ${explicit.source}`);
+  assert(path.normalize(explicit.dir) === path.normalize(viaConfig.dir), '显式配置目录被改写');
+  return `wechat-config -> drive-scan -> 失败(${tried.length} 条) -> config.wechatDbDir`;
+});
+
+check('自动发现（本机）：有微信配置记录且未显式配置时可定位到 db_storage', () => {
+  if (process.env.WECHAT_DB_DIR) return 'SKIP：环境变量 WECHAT_DB_DIR 已显式指定';
+  const roots = wechatConfigRoots();
+  if (!roots.length) return 'SKIP：本机无微信配置记录';
+  const { config } = resolveConfig({ dataDir: discoveryRoot });
+  const runtime = createRuntime({ config });
+  const found = runtime.locateWechatDb({ drives: [] });
+  assert(found.source === 'wechat-config', `source 应为 wechat-config，实际 ${found.source}`);
+  assert(fs.existsSync(found.dir), `目录不存在：${found.dir}`);
+  return `${found.dir}（${found.source}）`;
+});
 
 async function prepareFixture() {
   const { config } = resolveConfig({ dataDir: tempRoot });

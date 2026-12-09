@@ -39,13 +39,24 @@ git clone https://github.com/zhaoxinyu0930/dsh-wechat-parser.git
 | 键 | 说明 |
 | --- | --- |
 | `pythonPath` | Python 解释器；空则依次探测 `dataDir\venv`、默认数据目录 `venv`、`WECHAT_PYTHON`/`DSH_PYTHON`、`PATH` 中的 `python`/`python3`/`py -3`，以及 DSH 运行时自带 Python |
-| `wechatDbDir` | 微信数据库目录（包含 `db_storage`）；空则自动扫描常见位置，也可用环境变量 `WECHAT_DB_DIR` |
+| `wechatDbDir` | 微信数据目录（含 `db_storage`）；留空则按「微信自身配置 → 常见盘符扫描 → 默认路径」自动发现，也可用环境变量 `WECHAT_DB_DIR` |
 | `dataDir` | 运行时数据根目录（密钥、解密快照、导出默认目录） |
 | `decryptedDir` | 解密快照目录；默认 `<dataDir>/decrypted/wechat`，兼容旧布局 `<dataDir>/data/decrypted` |
 | `keysFile` | 密钥文件；默认 `<dataDir>/keys/all_keys.json` |
 | `keyToolPath` | 提钥脚本路径；默认使用插件内置 `assets/scripts/wcdb_key_tool_windows.py` |
 | `defaultLimit` | 默认返回条数（1..1000，默认 50） |
 | `snapshotTimeoutMs` | 单次提钥/解密超时（默认 900000，即 15 分钟） |
+
+### 数据目录自动发现
+
+不填 `wechatDbDir` 时按下列优先级定位，命中即停：
+
+1. 显式配置 `wechatDbDir` / 环境变量 `WECHAT_DB_DIR`：最高优先级覆盖，不再自动发现；
+2. 微信客户端自身记录：`%APPDATA%\Tencent\xwechat\config\*.ini` 中保存的「文件保存位置」；
+3. 常见盘符有界扫描：对存在的盘符最多下探 3 层、每盘最多 800 个目录、总计 2000ms，查找 `xwechat_files` / `WeChat Files`，跳过 `Windows`、`Program Files`、`ProgramData` 等系统目录；
+4. 默认路径：`文档\xwechat_files` / `文档\WeChat Files`。
+
+命中后 `db_source` 会标明来源（`wechat-config`、`drive-scan`、`default` 等）。第 2 步通常只有数毫秒；第 3 步仅在前两步失败时触发，最坏约 2 秒。全部失败时错误信息会逐条列出尝试过的位置与阶段。
 
 ## 使用示例
 
