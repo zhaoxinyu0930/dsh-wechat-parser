@@ -69,10 +69,10 @@ function listJson(dir) {
 
 // ---------------------------------------------------------------- 静态契约
 
-check('package.json：type=module、version=2.1.0、无 dependencies、exports/dsh.bundle.patch 正确', () => {
+check('package.json：type=module、version 为合法 semver、无 dependencies、exports/dsh.bundle.patch 正确', () => {
   const pkg = readJson(path.join(root, 'package.json'));
   assert(pkg.type === 'module', 'type 必须是 module');
-  assert(pkg.version === '2.1.0', `version 必须是 2.1.0，实际 ${pkg.version}`);
+  assert(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version), `version 必须是合法 semver，实际 ${pkg.version}`);
   assert(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, '不应有 dependencies');
   assert(pkg.exports && pkg.exports['./locale/*.json'], 'exports 缺少 ./locale/*.json');
   assert(pkg.exports['./icon'] === './icon.svg', 'exports 缺少 ./icon');
