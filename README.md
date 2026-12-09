@@ -17,6 +17,7 @@
 
 ## 环境要求
 
+- DeepSeek Harness `>=0.2.2`（`package.json` 的 `engines.dsh`；在 `0.2.2-rc.5` 上验证）。
 - Windows 10/11（脚本依赖 Windows 进程/注册表读取微信密钥）。
 - 微信 PC 版 4.x（数据库为 WCDB/SQLCipher 格式）。
 - Python ≥ 3.10，64 位；推荐安装 zstandard：`pip install zstandard`。
@@ -26,11 +27,50 @@
 
 ## 安装
 
+三种方式任选一种，装完在 DSH 的 **插件（Plugins）** 页确认 `dsh-wechat-parser` 已启用（`cordis.patch.yml` 以 `dsh-wechat-parser` 为 id 注册）。插件运行时不修改包目录，运行时数据统一写入配置项 `dataDir`（默认 `%LOCALAPPDATA%\dsh-wechat-parser`）。
+
+**方式 A：让 DSH 直接安装（推荐，无需 clone）**
+
+在任意会话里说一句，或在 **插件 → 添加插件** 里填入：
+
+```text
+帮我安装插件：github:zhaoxinyu0930/dsh-wechat-parser
+```
+
+对应工具调用为 `install_bundle`，`target` 可写 `github:zhaoxinyu0930/dsh-wechat-parser` 或 `https://github.com/zhaoxinyu0930/dsh-wechat-parser.git`。安装前 DSH 会先用 `git ls-remote` 预检仓库可达性（5 秒超时）。
+
+> 想以后能用 `update_bundle` 一键升级，请把 `target` pin 到**完整 40 位 commit**（如 `...#ede0a87...`）；用分支或 tag 保存的 git 依赖不可 update，只能重装。
+
+**方式 B：下载 ZIP** —— GitHub 页面 **Code → Download ZIP**，解压后在 **插件 → 添加插件** 中选择该目录。
+
+**方式 C：git clone**
+
 ```powershell
 git clone https://github.com/zhaoxinyu0930/dsh-wechat-parser.git
 ```
 
-在 DSH 的 **插件（Plugins）→ 添加插件（Add plugin）** 中选择克隆后的 `dsh-wechat-parser` 目录。`cordis.patch.yml` 会以 `dsh-wechat-parser` 为 id 注册插件。插件运行时不修改包目录，运行时数据统一写入配置项 `dataDir`（默认 `%LOCALAPPDATA%\dsh-wechat-parser`）。
+然后在 **插件 → 添加插件** 中选择克隆后的 `dsh-wechat-parser` 目录。
+
+### 升级与卸载
+
+- 升级：git pin 到 commit 安装的可用 `plugin_manager` 的 `update_bundle`；其他方式重新安装即可（覆盖同版本目录）。
+- 卸载：**插件**页移除 `dsh-wechat-parser`；数据目录 `%LOCALAPPDATA%\dsh-wechat-parser` 与聊天快照不会被自动删除，可自行清理。
+
+## 快速开始
+
+```text
+# 1. 首次：提取密钥并解密快照（微信需登录运行，可能数分钟，约 0.2GB）
+wechat_snapshot_refresh
+
+# 2. 列出会话
+wechat_list_sessions
+
+# 3. 读某个会话最近 50 条消息
+wechat_read_messages { "chat": "会话名或 @chatroom" }
+
+# 4. 跨库搜关键词
+wechat_search_messages { "keyword": "关键词" }
+```
 
 ## 配置
 
@@ -100,4 +140,4 @@ node tests/live-check.mjs
 
 ## 许可证
 
-待定（本仓库暂未附带 LICENSE 文件，由作者决定后再补充）。
+[MIT](LICENSE) © 2026 zhaoxinyu0930。
